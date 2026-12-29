@@ -1,14 +1,19 @@
-name: Generate snake animation
+name: Update Orbit and contribution snake
 
 on:
   schedule:
-    - cron: "0 0 * * *" # run daily at mignight UTC
+    - cron: "0 0 * * *" # Midnight UTC
 
   workflow_dispatch:
 
   push:
     branches:
-    - main
+      - main
+
+# All four images share one deployment to the output branch.
+concurrency:
+  group: profile-images
+  cancel-in-progress: false
 
 jobs:
   generate:
@@ -18,8 +23,8 @@ jobs:
     timeout-minutes: 10
 
     steps:
-    - name: generate snake.svg
-      uses: Platane/snk@v3
+    - name: Generate contribution snake
+      uses: Platane/snk@d8f6715049803e982ee5ff501b6b9b7d5deeb09b # v3
       with:
         # github user name to read the contribution graph from (**required**)
         # using action context var `github.repository_owner` or specified user
@@ -55,7 +60,7 @@ jobs:
         # and `sed -i` cannot create its temp file there.
         sudo chown -R "$(id -u):$(id -g)" dist
         TARGET=25000
-        for f in dist/*.svg; do
+        for f in dist/github-snake*.svg; do
           [ -e "$f" ] || continue
           DUR=$(grep -o '[0-9][0-9]*ms' "$f" | sed 's/ms$//' | sort -rn | head -1)
           if [ -n "$DUR" ] && [ "$DUR" -gt "$TARGET" ]; then
@@ -66,8 +71,43 @@ jobs:
           fi
         done
 
-    - name: Deploy to GitHub Pages
-      uses: crazy-max/ghaction-github-pages@v4
+    - name: Generate Orbit (dark)
+      uses: nightt5879/orbit@6f927727cf41e04fbe0a7e497cc3bfa461e45a20 # v1.0.0
+      with:
+        target: ${{ github.repository_owner }}
+        theme: dark
+        output: dist/orbit-dark.svg
+
+    - name: Generate Orbit (light)
+      uses: nightt5879/orbit@6f927727cf41e04fbe0a7e497cc3bfa461e45a20 # v1.0.0
+      with:
+        target: ${{ github.repository_owner }}
+        theme: light
+        output: dist/orbit-light.svg
+
+    # Keep the previous images live if generation failed or the snapshots disagree.
+    - name: Validate profile images
+      run: |
+        python3 - <<'PY'
+        import xml.etree.ElementTree as ET
+        from pathlib import Path
+
+        svg = "{http://www.w3.org/2000/svg}"
+        cards = []
+        for name in ("github-snake", "github-snake-dark", "orbit-dark", "orbit-light"):
+            path = Path("dist") / f"{name}.svg"
+            root = ET.parse(path).getroot()
+            if root.tag != svg + "svg" or root.find(svg + "style") is None:
+                raise SystemExit(f"Invalid animation: {path}")
+            if name.startswith("orbit-"):
+                cards.append([line.text for line in root.iter(svg + "text")])
+            print(path, root.get("aria-label", root.get("viewBox")))
+        if not cards[0] or cards[0] != cards[1]:
+            raise SystemExit("Orbit card data differs between themes")
+        PY
+
+    - name: Publish all four images to output
+      uses: crazy-max/ghaction-github-pages@df5cc2bfa78282ded844b354faee141f06b41865 # v4
       with:
         target_branch: output
         build_dir: dist

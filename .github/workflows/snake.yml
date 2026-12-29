@@ -107,7 +107,7 @@ jobs:
         PY
 
     - name: Publish all four images to output
-      uses: crazy-max/ghaction-github-pages@df5cc2bfa78282ded844b354faee141f06b41865 # v4
+      uses: crazy-max/ghaction-github-pages@80cf0dddcbee30a0e5f9da6af0402c3aef8d1856 # v5.1.0
       with:
         target_branch: output
         build_dir: dist
